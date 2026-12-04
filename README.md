@@ -96,5 +96,5 @@ gcc -Wall -Wextra -std=c11 -O2 -g -fsanitize=address,undefined -D_POSIX_C_SOURCE
 - **Medições de tempo:** os tempos em nanossegundos dependem da máquina, do compilador e da hierarquia de cache, não comprovando complexidade assintótica por si sós.
 
 ## Uso de IA
-Um assistente de IA foi utilizado, a pedido do grupo, como apoio para estruturar, simplificar e comentar o código, os testes, o experimento e os PDFs.
+Um assistente de IA foi utilizado, como apoio para estruturar, simplificar e comentar o código, os testes, o experimento e os PDFs.
 Todos os programas foram compilados e executados localmente, conferindo os testes e a aderência dos resultados às fórmulas do artigo.
