@@ -43,15 +43,22 @@ int main(void) {
     const char *palavras_inseridas[] = {"gato", "cao", "pato"};
     const char *palavras_consultadas[] = {"gato", "peixe", "galo", "coelho"};
 
+    const size_t total_inseridas = sizeof(palavras_inseridas) / sizeof(palavras_inseridas[0]);
+    const size_t total_consultadas = sizeof(palavras_consultadas) / sizeof(palavras_consultadas[0]);
+
     /* Cria um filtro pequeno (N'' = 24 bits e d = 3 hashes) fácil de conferir à mão */
     FiltroBloom *filtro = filtro_criar(24, 3);
+    if (filtro == NULL) {
+        fprintf(stderr, "Erro ao alocar filtro do exemplo.\n");
+        return 1;
+    }
 
     printf("=== EXEMPLO PASSO A PASSO (N = 24 bits, d = 3) ===\n");
     printf("Estado inicial:\n");
     mostrar_vetor_de_bits(filtro);
 
     /* Passo 1: insere cada palavra e mostra o vetor atualizado após cada inserção */
-    for (int indice = 0; indice < 3; indice++) {
+    for (size_t indice = 0; indice < total_inseridas; indice++) {
         printf("\nInserindo '%s':\n", palavras_inseridas[indice]);
         mostrar_enderecos_chave(filtro, palavras_inseridas[indice]);
         filtro_inserir(filtro, palavras_inseridas[indice]);
@@ -60,7 +67,7 @@ int main(void) {
 
     /* Passo 2: consulta as 4 palavras e informa quantos bits foram lidos até decidir */
     printf("\nConsultas:\n");
-    for (int indice = 0; indice < 4; indice++) {
+    for (size_t indice = 0; indice < total_consultadas; indice++) {
         size_t quantidade_bits_lidos = 0;
         bool elemento_aceito = filtro_consultar(filtro, palavras_consultadas[indice], &quantidade_bits_lidos);
         mostrar_enderecos_chave(filtro, palavras_consultadas[indice]);

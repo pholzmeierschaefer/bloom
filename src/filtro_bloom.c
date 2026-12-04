@@ -21,7 +21,8 @@
  */
 
 #include "filtro_bloom.h" /* Declarações da estrutura e das funções públicas */
-#include <math.h>         /* Funções matemáticas: log2, ceil (teto) e pow (potência) */
+#include <math.h>         /* Funções matemáticas: log2, ceil, pow e isfinite */
+#include <stdint.h>       /* SIZE_MAX: maior valor suportado pelo tipo size_t */
 #include <stdlib.h>       /* Alocação dinâmica de memória: malloc, calloc e free */
 
 /* Constante matemática log2(e) ≈ 1,442695, usada na fórmula do tamanho ideal N'' */
@@ -76,23 +77,61 @@ static uint64_t calcular_segundo_hash_djb2(const char *chave) {
 }
 
 /*
- * Combina os dois hashes para produzir o endereço do bit de número indice_hash
- * (onde indice_hash vai de 0 até quantidade_hashes - 1).
- * Como funciona: usa o segundo hash como tamanho do "passo" entre endereços.
- * Se o passo resultar em 0 após o módulo, força para 1 para evitar testar o
- * mesmo bit repetidamente d vezes.
+ * Calcula o passo de deslocamento entre endereços sucessivos a partir do segundo hash.
+ * Se o passo resultar em 0 após o módulo, força para 1 para evitar testar sempre
+ * o mesmo bit d vezes.
+ */
+static uint64_t calcular_passo(uint64_t segundo_hash, size_t total_bits) {
+    uint64_t passo = segundo_hash % (uint64_t)total_bits;
+    if (passo == 0) {
+        passo = 1;
+    }
+    return passo;
+}
+
+/*
+ * Soma (parcela_a + parcela_b) mod modulo sem risco de estouro (overflow) de 64 bits.
+ */
+static uint64_t somar_modulo(uint64_t parcela_a, uint64_t parcela_b, uint64_t modulo) {
+    parcela_a %= modulo;
+    parcela_b %= modulo;
+    if (parcela_a >= modulo - parcela_b) {
+        return parcela_a - (modulo - parcela_b);
+    }
+    return parcela_a + parcela_b;
+}
+
+/*
+ * Multiplica (fator_a * fator_b) mod modulo usando soma e dobra binária (sem overflow).
+ * Como fator_b tem no máximo 64 bits, o laço executa no máximo 64 iterações: O(1).
+ */
+static uint64_t multiplicar_modulo(uint64_t fator_a, uint64_t fator_b, uint64_t modulo) {
+    uint64_t resultado = 0;
+    fator_a %= modulo;
+    while (fator_b > 0) {
+        if (fator_b & 1ULL) {
+            resultado = somar_modulo(resultado, fator_a, modulo);
+        }
+        fator_b >>= 1;
+        if (fator_b > 0) {
+            fator_a = somar_modulo(fator_a, fator_a, modulo);
+        }
+    }
+    return resultado;
+}
+
+/*
+ * Combina os dois hashes para produzir o endereço do bit de número indice_hash:
+ *   endereco = (primeiro_hash + indice_hash * passo) mod total_bits
  */
 static size_t calcular_endereco_bit(uint64_t primeiro_hash,
                                     uint64_t segundo_hash,
                                     size_t indice_hash,
                                     size_t total_bits) {
-    uint64_t passo = segundo_hash % total_bits; /* Restringe o passo ao tamanho do filtro */
-    if (passo == 0) {
-        passo = 1;                              /* Garante que o passo nunca seja nulo */
-    }
-
-    /* Avança "indice_hash" passos a partir do primeiro_hash e aplica módulo para caber no vetor */
-    return (size_t)((primeiro_hash + indice_hash * passo) % total_bits);
+    uint64_t modulo = (uint64_t)total_bits;
+    uint64_t passo = calcular_passo(segundo_hash, total_bits);
+    uint64_t deslocamento = multiplicar_modulo(passo, (uint64_t)indice_hash, modulo);
+    return (size_t)somar_modulo(primeiro_hash % modulo, deslocamento, modulo);
 }
 
 /* ============================================================================
@@ -144,9 +183,10 @@ FiltroBloom *filtro_criar(size_t total_bits, size_t quantidade_hashes) {
         return NULL; /* Falha ao alocar a estrutura principal por falta de memória */
     }
 
-    /* Calcula quantos bytes inteiros são necessários para caber todos os total_bits
-     * (soma 7 antes de dividir por 8 para arredondar para cima). calloc já zera tudo. */
-    size_t total_bytes = (total_bits + 7) / 8;
+    /* Calcula quantos bytes inteiros são necessários para caber todos os total_bits,
+     * arredondando para cima sem somar +7 (que estouraria perto de SIZE_MAX).
+     * calloc já inicializa todos os bytes com 0. */
+    size_t total_bytes = total_bits / 8 + (total_bits % 8 != 0);
     filtro->vetor_de_bits = calloc(total_bytes, sizeof(uint8_t));
     if (filtro->vetor_de_bits == NULL) {
         free(filtro); /* Evita vazamento de memória caso a segunda alocação falhe */
@@ -165,17 +205,25 @@ FiltroBloom *filtro_criar(size_t total_bits, size_t quantidade_hashes) {
  * demonstradas por Bloom (1970).
  */
 FiltroBloom *filtro_criar_otimo(size_t quantidade_elementos, double taxa_erro_permitida) {
-    if (quantidade_elementos == 0 || taxa_erro_permitida <= 0.0 || taxa_erro_permitida >= 1.0) {
+    /* Escrito na forma !(0 < P < 1) para recusar também NaN ("não é um número"),
+     * que tornaria falsas tanto (P <= 0.0) quanto (P >= 1.0). */
+    if (quantidade_elementos == 0 || !(taxa_erro_permitida > 0.0 && taxa_erro_permitida < 1.0)) {
         return NULL; /* Quantidade deve ser positiva e taxa de erro deve estar entre 0 e 1 */
     }
 
     double bits_por_chave = -log2(taxa_erro_permitida); /* Calcula -log2(P'') */
-    size_t quantidade_hashes = (size_t)ceil(bits_por_chave); /* d = teto de -log2(P'') */
+    double hashes_reais = ceil(bits_por_chave);          /* d = teto de -log2(P'') */
 
     /* N'' = teto de (n * (-log2 P'') * log2(e)) ≈ 1,44 * n * log2(1/P'') */
-    size_t total_bits = (size_t)ceil((double)quantidade_elementos * bits_por_chave * LOGARITMO_BASE2_DE_E);
+    double bits_reais = ceil((double)quantidade_elementos * bits_por_chave * LOGARITMO_BASE2_DE_E);
 
-    return filtro_criar(total_bits, quantidade_hashes);
+    /* Evita comportamento indefinido ao converter um double fora da faixa de size_t */
+    if (!isfinite(hashes_reais) || !isfinite(bits_reais) ||
+        hashes_reais >= (double)SIZE_MAX || bits_reais >= (double)SIZE_MAX) {
+        return NULL;
+    }
+
+    return filtro_criar((size_t)bits_reais, (size_t)hashes_reais);
 }
 
 /*
@@ -197,19 +245,22 @@ void filtro_destruir(FiltroBloom *filtro) {
  * Insere uma chave no filtro ligando seus "quantidade_hashes" bits correspondentes.
  */
 bool filtro_inserir(FiltroBloom *filtro, const char *chave) {
-    if (filtro == NULL || chave == NULL) {
-        return false; /* Recusa entradas nulas */
+    if (filtro == NULL || filtro->vetor_de_bits == NULL || filtro->total_bits == 0 || chave == NULL) {
+        return false; /* Recusa entradas nulas ou filtro inválido */
     }
 
-    uint64_t primeiro_hash = calcular_primeiro_hash_fnv1a(chave);
-    uint64_t segundo_hash = calcular_segundo_hash_djb2(chave);
+    uint64_t modulo = (uint64_t)filtro->total_bits;
+    uint64_t endereco = calcular_primeiro_hash_fnv1a(chave) % modulo;
+    uint64_t passo = calcular_passo(calcular_segundo_hash_djb2(chave), filtro->total_bits);
 
     for (size_t indice_hash = 0; indice_hash < filtro->quantidade_hashes; indice_hash++) {
-        size_t posicao_bit = calcular_endereco_bit(primeiro_hash, segundo_hash, indice_hash, filtro->total_bits);
-        ligar_bit(filtro->vetor_de_bits, posicao_bit);
+        ligar_bit(filtro->vetor_de_bits, (size_t)endereco);
+        endereco = somar_modulo(endereco, passo, modulo);
     }
 
-    filtro->quantidade_inseridos++; /* Atualiza o contador de elementos inseridos (n) */
+    if (filtro->quantidade_inseridos < SIZE_MAX) {
+        filtro->quantidade_inseridos++; /* Atualiza o contador de elementos inseridos (n) */
+    }
     return true;
 }
 
@@ -224,22 +275,23 @@ bool filtro_consultar(const FiltroBloom *filtro, const char *chave, size_t *bits
     if (bits_lidos != NULL) {
         *bits_lidos = 0; /* Zera o contador de acessos antes de iniciar a verificação */
     }
-    if (filtro == NULL || chave == NULL) {
+    if (filtro == NULL || filtro->vetor_de_bits == NULL || filtro->total_bits == 0 || chave == NULL) {
         return false;
     }
 
-    uint64_t primeiro_hash = calcular_primeiro_hash_fnv1a(chave);
-    uint64_t segundo_hash = calcular_segundo_hash_djb2(chave);
+    uint64_t modulo = (uint64_t)filtro->total_bits;
+    uint64_t endereco = calcular_primeiro_hash_fnv1a(chave) % modulo;
+    uint64_t passo = calcular_passo(calcular_segundo_hash_djb2(chave), filtro->total_bits);
 
     for (size_t indice_hash = 0; indice_hash < filtro->quantidade_hashes; indice_hash++) {
         if (bits_lidos != NULL) {
             (*bits_lidos)++; /* Contabiliza mais um bit examinado nesta consulta */
         }
 
-        size_t posicao_bit = calcular_endereco_bit(primeiro_hash, segundo_hash, indice_hash, filtro->total_bits);
-        if (!ler_bit(filtro->vetor_de_bits, posicao_bit)) {
+        if (!ler_bit(filtro->vetor_de_bits, (size_t)endereco)) {
             return false; /* Achou bit 0: rejeita imediatamente com 100% de certeza */
         }
+        endereco = somar_modulo(endereco, passo, modulo);
     }
 
     return true; /* Todos os d bits valem 1: chave aceita (pertence ou falso positivo) */
@@ -249,6 +301,9 @@ bool filtro_consultar(const FiltroBloom *filtro, const char *chave, size_t *bits
  * Expõe externamente o cálculo de um endereço específico de uma chave.
  */
 size_t filtro_endereco(const FiltroBloom *filtro, const char *chave, size_t indice_hash) {
+    if (filtro == NULL || filtro->total_bits == 0 || chave == NULL) {
+        return 0; /* Entrada inválida: não há endereço a calcular */
+    }
     uint64_t primeiro_hash = calcular_primeiro_hash_fnv1a(chave);
     uint64_t segundo_hash = calcular_segundo_hash_djb2(chave);
     return calcular_endereco_bit(primeiro_hash, segundo_hash, indice_hash, filtro->total_bits);
@@ -262,6 +317,9 @@ size_t filtro_endereco(const FiltroBloom *filtro, const char *chave, size_t indi
  * Conta quantos bits do vetor valem 1 no momento atual.
  */
 size_t filtro_contar_uns(const FiltroBloom *filtro) {
+    if (filtro == NULL || filtro->vetor_de_bits == NULL) {
+        return 0; /* Filtro inexistente */
+    }
     size_t quantidade_uns = 0;
     for (size_t posicao_bit = 0; posicao_bit < filtro->total_bits; posicao_bit++) {
         if (ler_bit(filtro->vetor_de_bits, posicao_bit)) {
@@ -275,6 +333,9 @@ size_t filtro_contar_uns(const FiltroBloom *filtro) {
  * Calcula a fração real de bits que continuam valendo 0 (phi'' empírico).
  */
 double filtro_phi_empirico(const FiltroBloom *filtro) {
+    if (filtro == NULL || filtro->total_bits == 0 || filtro->vetor_de_bits == NULL) {
+        return 0.0; /* Evita divisão por zero ou leitura de ponteiro nulo */
+    }
     size_t quantidade_zeros = filtro->total_bits - filtro_contar_uns(filtro);
     return (double)quantidade_zeros / (double)filtro->total_bits;
 }
@@ -284,8 +345,16 @@ double filtro_phi_empirico(const FiltroBloom *filtro) {
  *   phi'' = (1 - d / N'')^n
  */
 double filtro_phi_teorico(const FiltroBloom *filtro) {
+    if (filtro == NULL || filtro->total_bits == 0) {
+        return 0.0; /* Filtro inexistente ou inválido */
+    }
     double probabilidade_continuar_zero_em_um_passo =
         1.0 - (double)filtro->quantidade_hashes / (double)filtro->total_bits;
+    /* A fórmula pressupõe d <= N''. Se d > N'', a base ficaria negativa;
+     * limitamos a 0.0 para evitar resultados inválidos em pow(). */
+    if (probabilidade_continuar_zero_em_um_passo < 0.0) {
+        probabilidade_continuar_zero_em_um_passo = 0.0;
+    }
     return pow(probabilidade_continuar_zero_em_um_passo, (double)filtro->quantidade_inseridos);
 }
 
@@ -294,6 +363,9 @@ double filtro_phi_teorico(const FiltroBloom *filtro) {
  *   P'' = (1 - phi'')^d
  */
 double filtro_erro_teorico(const FiltroBloom *filtro) {
+    if (filtro == NULL || filtro->total_bits == 0) {
+        return 0.0; /* Filtro inexistente ou inválido */
+    }
     double proporcao_uns_teorica = 1.0 - filtro_phi_teorico(filtro);
     return pow(proporcao_uns_teorica, (double)filtro->quantidade_hashes);
 }

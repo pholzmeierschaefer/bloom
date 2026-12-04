@@ -47,8 +47,12 @@ FiltroBloom *filtro_criar(size_t total_bits, size_t quantidade_hashes);
  * Cria um Filtro de Bloom calculando automaticamente as dimensões ótimas (ponto
  * ótimo do artigo, onde metade dos bits fica em 0, ou seja, phi'' = 0,5).
  *   - quantidade_elementos: estimativa n de quantos itens serão guardados (> 0).
- *   - taxa_erro_permitida: probabilidade máxima P'' de falso positivo (0 < erro < 1).
- * Retorna o ponteiro para o filtro criado, ou NULL se os parâmetros forem inválidos.
+ *   - taxa_erro_permitida: probabilidade máxima P'' de falso positivo (0 < taxa_erro_permitida < 1).
+ * Observação: d é arredondado para cima (teto), então para P'' que não é potência
+ * de 1/2 o filtro fica levemente mais "cheio" que phi'' = 0,5 e o erro real fica
+ * muito próximo de P''.
+ * Retorna o ponteiro para o filtro criado, ou NULL se os parâmetros forem inválidos
+ * (inclusive NaN) ou se o tamanho calculado não couber em size_t / na memória.
  */
 FiltroBloom *filtro_criar_otimo(size_t quantidade_elementos, double taxa_erro_permitida);
 
@@ -75,13 +79,15 @@ bool filtro_consultar(const FiltroBloom *filtro, const char *chave, size_t *bits
 
 /*
  * Calcula e devolve o endereço (posição de bit entre 0 e total_bits - 1)
- * correspondente ao hash de número indice_hash (0 <= indice_hash < quantidade_hashes).
+ * correspondente ao hash de número indice_hash (tipicamente 0 <= indice_hash < quantidade_hashes).
  * Útil para depuração e para mostrar o passo a passo da estrutura.
+ * Retorna 0 se filtro ou chave forem NULL (ou total_bits == 0).
  */
 size_t filtro_endereco(const FiltroBloom *filtro, const char *chave, size_t indice_hash);
 
 /*
  * Percorre todo o vetor de bits e conta quantos bits estão ligados (valendo 1).
+ * Retorna 0 se filtro for NULL. (As três funções abaixo também retornam 0.0 para NULL.)
  */
 size_t filtro_contar_uns(const FiltroBloom *filtro);
 
@@ -94,12 +100,14 @@ double filtro_phi_empirico(const FiltroBloom *filtro);
 /*
  * Calcula o phi'' teórico previsto pelo artigo: (1 - d / N'')^n,
  * que estima a proporção esperada de bits iguais a 0 após n inserções.
+ * Se d >= N'' (filtro minúsculo), a base é limitada a 0 e o resultado é 0.
  */
 double filtro_phi_teorico(const FiltroBloom *filtro);
 
 /*
  * Calcula a probabilidade teórica P'' de falso positivo prevista pelo artigo:
  * (1 - phi'')^d, usando o phi'' teórico atual do filtro.
+ * Retorna 0.0 se filtro for NULL ou inválido.
  */
 double filtro_erro_teorico(const FiltroBloom *filtro);
 

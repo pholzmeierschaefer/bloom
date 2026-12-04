@@ -16,7 +16,7 @@ teste: bin/teste_corretude
 exemplo: bin/exemplo
 	./bin/exemplo
 
-# Roda o experimento (gera resultados/*.csv; leva alguns minutos)
+# Roda o experimento (gera resultados/*.csv; leva ~30 segundos)
 experimento: bin/experimento
 	mkdir -p resultados
 	./bin/experimento

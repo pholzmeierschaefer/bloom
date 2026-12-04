@@ -18,6 +18,8 @@
 
 #include "filtro_bloom.h" /* Biblioteca do Filtro de Bloom que estamos testando */
 #include <assert.h>       /* Macro assert(): interrompe o programa se alguma condição falhar */
+#include <math.h>         /* Constante NAN para testar entradas inválidas em ponto flutuante */
+#include <stdint.h>       /* Constante SIZE_MAX para testar proteção contra estouro de tamanho */
 #include <stdio.h>        /* Funções printf e snprintf */
 
 static int contador_testes = 0; /* Numera automaticamente cada teste impresso na tela */
@@ -42,13 +44,25 @@ static void testar_entradas_invalidas(void) {
     assert(filtro_criar_otimo(0, 0.1) == NULL);
     assert(filtro_criar_otimo(100, 0.0) == NULL);
     assert(filtro_criar_otimo(100, 1.0) == NULL);
+    assert(filtro_criar_otimo(100, -0.5) == NULL);
+    assert(filtro_criar_otimo(100, 1.5) == NULL);
+    assert(filtro_criar_otimo(100, (double)NAN) == NULL);
+    assert(filtro_criar_otimo(SIZE_MAX, 0.001) == NULL);
 
     FiltroBloom *filtro = filtro_criar(100, 3);
     assert(filtro != NULL);
     assert(!filtro_inserir(filtro, NULL));
     assert(!filtro_inserir(NULL, "a"));
-    assert(!filtro_consultar(filtro, NULL, NULL));
+    size_t bits_lidos = 999;
+    assert(!filtro_consultar(filtro, NULL, &bits_lidos));
+    assert(bits_lidos == 0);
     assert(!filtro_consultar(NULL, "a", NULL));
+    assert(filtro_endereco(NULL, "a", 0) == 0);
+    assert(filtro_endereco(filtro, NULL, 0) == 0);
+    assert(filtro_contar_uns(NULL) == 0);
+    assert(filtro_phi_empirico(NULL) == 0.0);
+    assert(filtro_phi_teorico(NULL) == 0.0);
+    assert(filtro_erro_teorico(NULL) == 0.0);
 
     filtro_destruir(filtro);
     filtro_destruir(NULL); /* Destruir ponteiro nulo não deve causar erro */
@@ -62,6 +76,7 @@ static void testar_entradas_invalidas(void) {
 static void testar_filtro_vazio(void) {
     iniciar_teste("filtro vazio rejeita tudo lendo 1 bit");
     FiltroBloom *filtro = filtro_criar(1000, 4);
+    assert(filtro != NULL);
     size_t quantidade_bits_lidos = 0;
 
     assert(!filtro_consultar(filtro, "qualquer", &quantidade_bits_lidos));
@@ -79,6 +94,7 @@ static void testar_filtro_vazio(void) {
 static void testar_chave_vazia(void) {
     iniciar_teste("chave vazia (\"\") pode ser inserida e encontrada");
     FiltroBloom *filtro = filtro_criar(1000, 4);
+    assert(filtro != NULL);
     assert(filtro_inserir(filtro, ""));
     assert(filtro_consultar(filtro, "", NULL));
     filtro_destruir(filtro);
@@ -93,6 +109,7 @@ static void testar_chave_vazia(void) {
 static void testar_exemplo_manual(void) {
     iniciar_teste("exemplo manual: 1 chave liga no maximo d bits, exatamente os seus enderecos");
     FiltroBloom *filtro = filtro_criar(64, 3);
+    assert(filtro != NULL);
     assert(filtro_inserir(filtro, "gato"));
 
     size_t quantidade_bits_ligados = filtro_contar_uns(filtro);
@@ -100,7 +117,7 @@ static void testar_exemplo_manual(void) {
 
     for (size_t indice_hash = 0; indice_hash < 3; indice_hash++) {
         size_t endereco = filtro_endereco(filtro, "gato", indice_hash);
-        assert(filtro->vetor_de_bits[endereco / 8] != 0);
+        assert(((filtro->vetor_de_bits[endereco / 8] >> (endereco % 8)) & 1u) == 1u);
     }
 
     assert(filtro_consultar(filtro, "gato", NULL));
@@ -116,6 +133,7 @@ static void testar_exemplo_manual(void) {
 static void testar_elementos_repetidos(void) {
     iniciar_teste("inserir a mesma chave 100 vezes nao muda o vetor de bits");
     FiltroBloom *filtro = filtro_criar(500, 4);
+    assert(filtro != NULL);
     filtro_inserir(filtro, "repetida");
     size_t bits_ligados_antes = filtro_contar_uns(filtro);
 
@@ -135,6 +153,7 @@ static void testar_elementos_repetidos(void) {
 static void testar_ausencia_falsos_negativos(void) {
     iniciar_teste("nenhum falso negativo (10000 chaves inseridas, todas encontradas)");
     FiltroBloom *filtro = filtro_criar_otimo(10000, 0.01);
+    assert(filtro != NULL);
     char chave[32];
 
     for (int indice = 0; indice < 10000; indice++) {
@@ -158,6 +177,7 @@ static void testar_ausencia_falsos_negativos(void) {
 static void testar_busca_sem_sucesso(void) {
     iniciar_teste("busca sem sucesso: taxa de falsos positivos perto de P = 1/16");
     FiltroBloom *filtro = filtro_criar_otimo(10000, 1.0 / 16);
+    assert(filtro != NULL);
     char chave[32];
 
     for (int indice = 0; indice < 10000; indice++) {
@@ -189,6 +209,7 @@ static void testar_busca_sem_sucesso(void) {
 static void testar_saturacao_capacidade(void) {
     iniciar_teste("saturacao: 32 bits recebendo 500 chaves aceita (quase) tudo, sem falso negativo");
     FiltroBloom *filtro = filtro_criar(32, 3);
+    assert(filtro != NULL);
     char chave[32];
 
     for (int indice = 0; indice < 500; indice++) {
@@ -205,6 +226,14 @@ static void testar_saturacao_capacidade(void) {
     }
 
     filtro_destruir(filtro);
+
+    /* Verifica também filtro minúsculo com d > N'': phi teórico é limitado a 0.0 */
+    FiltroBloom *filtro_minimo = filtro_criar(4, 10);
+    assert(filtro_minimo != NULL);
+    assert(filtro_inserir(filtro_minimo, "unico"));
+    assert(filtro_phi_teorico(filtro_minimo) == 0.0);
+    assert(filtro_erro_teorico(filtro_minimo) == 1.0);
+    filtro_destruir(filtro_minimo);
 }
 
 /*
@@ -215,6 +244,7 @@ static void testar_saturacao_capacidade(void) {
 static void testar_parametros_otimos_artigo(void) {
     iniciar_teste("parametros otimos: n=50000, P=1/16 -> d=4 e N menor que 300000 bits (artigo)");
     FiltroBloom *filtro = filtro_criar_otimo(50000, 1.0 / 16);
+    assert(filtro != NULL);
 
     assert(filtro->quantidade_hashes == 4);
     assert(filtro->total_bits > 280000 && filtro->total_bits < 300000);
@@ -231,6 +261,7 @@ static void testar_parametros_otimos_artigo(void) {
 static void testar_proporcao_zeros_phi(void) {
     iniciar_teste("phi medido proximo de phi teorico (~0,5) no filtro otimo");
     FiltroBloom *filtro = filtro_criar_otimo(20000, 1.0 / 16);
+    assert(filtro != NULL);
     char chave[32];
 
     for (int indice = 0; indice < 20000; indice++) {

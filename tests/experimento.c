@@ -46,11 +46,22 @@ static void calcular_media_e_desvio(const double *valores,
                                     int quantidade,
                                     double *media_saida,
                                     double *desvio_padrao_saida) {
+    if (quantidade <= 0) {
+        *media_saida = 0.0;
+        *desvio_padrao_saida = 0.0;
+        return;
+    }
+
     double soma = 0.0;
     for (int indice = 0; indice < quantidade; indice++) {
         soma += valores[indice];
     }
     *media_saida = soma / quantidade;
+
+    if (quantidade == 1) {
+        *desvio_padrao_saida = 0.0;
+        return;
+    }
 
     double soma_diferencas_ao_quadrado = 0.0;
     for (int indice = 0; indice < quantidade; indice++) {
@@ -129,6 +140,13 @@ static void executar_experimento_principal(void) {
             /* Aloca antecipadamente os vetores de chaves para não incluir malloc no tempo medido */
             char (*chaves_inseridas)[TAMANHO_MAXIMO_CHAVE] = malloc(quantidade_elementos * TAMANHO_MAXIMO_CHAVE);
             char (*chaves_ausentes)[TAMANHO_MAXIMO_CHAVE] = malloc(QUANTIDADE_CONSULTAS_AUSENTES * TAMANHO_MAXIMO_CHAVE);
+            if (chaves_inseridas == NULL || chaves_ausentes == NULL) {
+                fprintf(stderr, "Erro ao alocar memoria para as chaves de teste.\n");
+                free(chaves_inseridas);
+                free(chaves_ausentes);
+                fclose(arquivo_csv);
+                exit(1);
+            }
 
             for (int indice_erro = 0; indice_erro < 6; indice_erro++) {
                 double lista_phi_medido[QUANTIDADE_REPETICOES];
@@ -152,6 +170,13 @@ static void executar_experimento_principal(void) {
                     }
 
                     FiltroBloom *filtro = filtro_criar_otimo(quantidade_elementos, taxas_erro_alvo[indice_erro]);
+                    if (filtro == NULL) {
+                        fprintf(stderr, "Erro ao criar filtro no experimento.\n");
+                        free(chaves_inseridas);
+                        free(chaves_ausentes);
+                        fclose(arquivo_csv);
+                        exit(1);
+                    }
 
                     /* Mede o tempo médio de inserção */
                     double tempo_inicio_ns = obter_tempo_em_nanossegundos();
@@ -205,6 +230,8 @@ static void executar_experimento_principal(void) {
                 /* Fórmula do método convencional do artigo para b = 64 bits e T = 4: (b+1)*(T+2)/(T-1) */
                 double bits_por_chave_convencional = (BITS_POR_MENSAGEM_CONVENCIONAL + 1) * (4.0 + 2.0) / (4.0 - 1.0);
 
+                /* T_teorico registra a aproximação assintótica do artigo (1 / phi'');
+                 * para d finito, media_bits_lidos converge para (1 - (1 - phi'')^d) / phi''. */
                 fprintf(arquivo_csv,
                         "%s;%zu;%.6f;%zu;%zu;%.3f;%.1f;%.4f;%.4f;%.4f;%.5f;%.5f;%.5f;%.4f;%.4f;%.4f;%.1f;%.1f;%.1f;%.1f\n",
                         nomes_distribuicoes[tipo_distribuicao], quantidade_elementos, taxas_erro_alvo[indice_erro],
@@ -254,6 +281,11 @@ static void simular_caso_hifenizacao(void) {
     for (int potencia = 1; potencia <= 6; potencia++) {
         double taxa_erro_alvo = 1.0 / (1 << potencia); /* Testa 1/2, 1/4, 1/8, 1/16, 1/32 e 1/64 */
         FiltroBloom *filtro = filtro_criar_otimo(palavras_excecao, taxa_erro_alvo);
+        if (filtro == NULL) {
+            fprintf(stderr, "Erro ao criar filtro na simulacao de hifenizacao.\n");
+            fclose(arquivo_csv);
+            exit(1);
+        }
 
         /* Guarda as 50.000 exceções no filtro em memória */
         for (size_t indice = 0; indice < palavras_excecao; indice++) {
