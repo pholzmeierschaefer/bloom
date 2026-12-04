@@ -6,11 +6,11 @@
 ## Integrantes
 | Nome | Matrícula |
 |---|---|
-| Giovanni Timonez | ____ |
-| Pedro Henrique Holzmeier Schaefer | ____ |
-| Rafael Knebel | ____ |
-| Verônica Martini | ____ |
-| Vitor Lago | ____ |
+| Giovanni Timonez | 20260015030 |
+| Pedro Henrique Holzmeier Schaefer | 20250003590 |
+| Rafael Knebel | 20250016454 |
+| Verônica Martini | 20250020850 |
+| Vitor Lago | 20250020448 |
 
 ## O que é
 Estrutura probabilística para teste de pertencimento ("esta chave pertence ao conjunto?") usando apenas um vetor de bits e `d` endereços por chave gerados por hash.
