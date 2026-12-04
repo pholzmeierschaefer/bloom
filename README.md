@@ -19,7 +19,7 @@ Aceita uma taxa pequena e controlável de **falsos positivos** e **nunca** produ
 ## Dependências
 - `gcc` com suporte a C11 (obrigatório) e `make` (opcional)
 - Biblioteca padrão matemática (`-lm`, já incluída nos comandos abaixo)
-- Apenas para regenerar os PDFs: `python3` com `pycairo`
+- Apenas para regenerar o PDF de testes: `python3` com `pycairo`
 
 ## Como compilar, executar e testar (com `make`)
 Execute todos os comandos na **raiz do projeto** (`bloom/`):
@@ -30,7 +30,7 @@ make teste         # executa os 10 testes de correção
 make memoria       # executa os testes com AddressSanitizer + UBSan
 make exemplo       # executa o exemplo passo a passo (24 bits, 3 hashes)
 make experimento   # roda o experimento completo -> resultados/*.csv (~30 s)
-make pdfs          # regenera docs/relatorio.pdf, docs/testes.pdf e docs/slides.pdf
+make pdfs          # regenera docs/testes.pdf
 make limpar        # apaga a pasta bin/
 ```
 
@@ -67,10 +67,8 @@ gcc -Wall -Wextra -std=c11 -O2 -g -fsanitize=address,undefined -D_POSIX_C_SOURCE
 | `tests/exemplo.c` | exemplo didático passo a passo (`N'' = 24`, `d = 3`) usado nos slides |
 | `tests/experimento.c` | avaliação experimental (φ'', P'', T'', espaço e tempo) e simulação da hifenização |
 | `resultados/` | CSVs do experimento (`experimento.csv`, `hifenizacao.csv`) e saídas registradas dos testes |
-| `docs/relatorio.pdf` | relatório técnico (3 páginas de conteúdo + 1 página de referências) |
 | `docs/testes.pdf` | relatório detalhado de testes, verificação de memória e tabelas completas |
-| `docs/slides.pdf` | 16 slides do seminário (um por página, com notas de fala) |
-| `docs/*.py` | scripts em Python (`gerar_pdfs.py`, `gerar_testes.py`, `gerar_slides.py`, `pdf_base.py`) que geram os PDFs |
+| `docs/gerar_testes.py`, `docs/pdf_base.py` | scripts em Python que geram `docs/testes.pdf` a partir dos resultados reais |
 
 ## Correspondência com o artigo
 | Artigo (Bloom, 1970) | Código em C |

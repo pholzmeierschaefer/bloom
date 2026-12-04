@@ -30,9 +30,9 @@ memoria:
 	$(CC) $(CFLAGS) -g -fsanitize=address,undefined tests/teste_corretude.c src/filtro_bloom.c -o bin/teste_memoria $(LIBS)
 	./bin/teste_memoria
 
-# Gera os PDFs (relatório, testes e roteiro dos slides) em docs/
+# Gera o PDF de análise dos testes em docs/testes.pdf
 pdfs:
-	python3 docs/gerar_pdfs.py
+	python3 docs/gerar_testes.py
 
 limpar:
 	rm -rf bin

@@ -1,46 +1,173 @@
 # -*- coding: utf-8 -*-
-"""PDF de testes: correção, memória, exemplo manual e experimento (dados reais de resultados/)."""
+"""
+Gera docs/testes.pdf: relatório de testes (correção, memória, exemplo manual e
+experimento) a partir dos resultados reais em resultados/.
+Uso: python3 docs/gerar_testes.py   (ou: make pdfs)
+"""
+import csv
+import math
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gerar_pdfs import *  # noqa: E402,F401,F403
+from pdf_base import *  # noqa: E402,F401,F403
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RES = os.path.join(RAIZ, "resultados")
+DOCS = os.path.join(RAIZ, "docs")
+
+
+def ler_csv(nome):
+    with open(os.path.join(RES, nome), newline="", encoding="utf-8") as f:
+        linhas = list(csv.DictReader(f, delimiter=";"))
+    for l in linhas:
+        for k, v in l.items():
+            try:
+                l[k] = float(v)
+            except ValueError:
+                pass
+    return linhas
+
+
+def ler_texto(nome):
+    with open(os.path.join(RES, nome), encoding="utf-8") as f:
+        return f.read()
+
+
+def pt(x, casas=2):
+    """Número com vírgula decimal."""
+    return ("%.*f" % (casas, x)).replace(".", ",")
+
+
+def milhar(n):
+    return "{:,}".format(int(n)).replace(",", ".")
+
+
+def frac(p):
+    return "1/%d" % round(1 / p)
+
+
+EXP = ler_csv("experimento.csv")
+HIF = ler_csv("hifenizacao.csv")
+ARTIGO_TABELA = {  # Tabela I do artigo (traduzida): P -> (bits, economia %)
+    0.5: (72800, 45.0), 0.25: (145600, 67.5), 0.125: (218400, 78.7),
+    0.0625: (291200, 84.4), 0.03125: (364000, 87.2), 0.015625: (509800, 88.5)}
+P_VALORES = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625]
+
+
+def linha_exp(dist, n, p):
+    for l in EXP:
+        if l["distribuicao"] == dist and int(l["n"]) == n and abs(l["P_alvo"] - p) < 1e-9:
+            return l
+    raise KeyError((dist, n, p))
+
+
+def t_exato(l):
+    """T'' para consultas ausentes com d finito: (1-(1-φ)^d)/φ."""
+    phi = l["phi_teorico"]
+    return (1 - (1 - phi) ** l["d"]) / phi
+
+
+def resumo_z(dist):
+    """Quantas configurações têm P emp a menos de 2 e 3 erros-padrão de P teórico."""
+    z = []
+    for l in EXP:
+        if l["distribuicao"] == dist:
+            ep = l["P_dp"] / math.sqrt(10)
+            z.append(abs(l["P_emp"] - l["P_teorico"]) / ep if ep > 0 else 0)
+    return sum(1 for v in z if v < 2), sum(1 for v in z if v < 3), len(z), max(z)
+
+
+def maior_desvio_rel(dist):
+    return max(abs(l["P_emp"] - l["P_teorico"]) / l["P_teorico"] for l in EXP if l["distribuicao"] == dist)
+
+
+def rotulo_p(v):
+    return frac(v)
+
+
+def graf_p_emp(ctx, x, y, w, h, dist="aleatoria", tam=7.5):
+    cores = {10000: AZUL, 100000: VERDE, 1000000: LARANJA}
+    series = []
+    for n in (10000, 100000, 1000000):
+        pts = [(p, linha_exp(dist, n, p)["P_emp"]) for p in P_VALORES]
+        series.append({"label": "n = 10" + {4: "⁴", 5: "⁵", 6: "⁶"}[round(math.log10(n))], "cor": cores[n], "pontos": pts})
+    grafico(ctx, x, y, w, h, series, "P'' alvo (fórmula do artigo)", "P'' medido",
+            (0.012, 0.65), (0.012, 0.65), P_VALORES, P_VALORES, True, True, rotulo_p, rotulo_p,
+            titulo="Erro medido × erro alvo", tam=tam, linha_ref=[(0.012, 0.012), (0.65, 0.65)])
+
+
+def graf_bits(ctx, x, y, w, h, tam=7.5):
+    pts = [(p, linha_exp("aleatoria", 1000000, p)["bits_por_chave"]) for p in P_VALORES]
+    conv = [(p, 130.0) for p in (0.012, 0.65)]
+    grafico(ctx, x, y, w, h,
+            [{"label": "Filtro de Bloom", "cor": AZUL, "pontos": pts},
+             {"label": "convencional (b=64, T=4)", "cor": VERMELHO, "pontos": conv, "marcador": False}],
+            "P'' alvo", "bits por chave", (0.012, 0.65), (1, 200), P_VALORES, [1, 2, 5, 10, 20, 50, 100, 200],
+            True, True, rotulo_p, lambda v: str(int(v)), titulo="Espaço por chave", tam=tam)
+
+
+def graf_t(ctx, x, y, w, h, tam=7.5):
+    pts = [(p, linha_exp("aleatoria", 1000000, p)["T_emp"]) for p in P_VALORES]
+    teo = [(p, t_exato(linha_exp("aleatoria", 1000000, p))) for p in P_VALORES]
+    art = [(p, 2.0) for p in (0.012, 0.65)]
+    grafico(ctx, x, y, w, h,
+            [{"label": "T'' medido", "cor": AZUL, "pontos": pts},
+             {"label": "fórmula exata", "cor": VERDE, "pontos": teo, "marcador": False, "tracejado": True},
+             {"label": "artigo (= 2)", "cor": VERMELHO, "pontos": art, "marcador": False}],
+            "P'' alvo", "bits lidos", (0.012, 0.65), (0.8, 2.2), P_VALORES, [1, 1.25, 1.5, 1.75, 2],
+            True, False, rotulo_p, lambda v: pt(v, 2), titulo="Tempo de rejeição T'' (n = 10⁶)", tam=tam)
+
+
+def graf_tempo(ctx, x, y, w, h, tam=7.5):
+    series = []
+    cores = {0.5: ROXO, 0.0625: AZUL, 0.015625: VERMELHO}
+    for p, cor in cores.items():
+        pts = [(n, linha_exp("aleatoria", n, p)["ns_consultar"]) for n in (10000, 100000, 1000000)]
+        series.append({"label": "P''=%s (d=%d)" % (frac(p), int(linha_exp("aleatoria", 10000, p)["d"])), "cor": cor, "pontos": pts})
+    grafico(ctx, x, y, w, h, series, "n (chaves inseridas)", "ns / consulta", (7000, 1.5e6), (0, 100),
+            [1e4, 1e5, 1e6], [0, 25, 50, 75, 100], True, False, lambda v: "10^%d" % round(math.log10(v)),
+            lambda v: str(int(v)), titulo="Tempo de consulta × n", tam=tam)
+
+
+def graf_hif(ctx, x, y, w, h, tam=7.5):
+    nossa = [(l["P_alvo"], 100 * l["economia_acessos"]) for l in HIF]
+    art = [(p, ARTIGO_TABELA[p][1]) for p in P_VALORES]
+    grafico(ctx, x, y, w, h,
+            [{"label": "esta implementação", "cor": AZUL, "pontos": nossa},
+             {"label": "Tabela I do artigo", "cor": VERMELHO, "pontos": art, "tracejado": True}],
+            "P'' alvo", "acessos evitados (%)", (0.012, 0.65), (40, 92), P_VALORES, [40, 50, 60, 70, 80, 90],
+            True, False, rotulo_p, lambda v: str(int(v)), titulo="Caso da hifenização (500.000 palavras)", tam=tam)
 
 
 def gerar():
+    os.makedirs(DOCS, exist_ok=True)
     d = Documento(os.path.join(DOCS, "testes.pdf"), "Relatório de testes · Filtro de Bloom · ED2 (GEX1210) · UFFS Chapecó", margem=48)
     d.titulo("Relatório de testes do Filtro de Bloom",
              "Testes de correção, verificação de memória, exemplo manual e experimento · Estruturas de Dados II (GEX1210) · UFFS Chapecó")
 
     # ------------------------------------------------------------------ 1
-    d.secao("1. Ambiente e como reproduzir")
-    d.tabela(["Item", "Valor"], [
-        ["Processador", ENV["cpu"]],
-        ["Sistema", ENV["so"]],
-        ["Compilador", ENV["gcc"]],
-        ["Opções de compilação", "`%s`; ligação com `-lm`" % ENV["flags"]],
-        ["Dependências", "somente biblioteca padrão de C, `make`; os PDFs usam python3 + pycairo"],
-    ], [2, 8], 8)
+    d.secao("1. Como reproduzir")
     d.codigo("make               # compila tudo (bin/teste_corretude, bin/exemplo, bin/experimento)\n"
              "make teste         # 10 testes de correção\n"
              "make memoria       # os mesmos testes com AddressSanitizer + UBSan\n"
              "make exemplo       # exemplo passo a passo (N = 24 bits, d = 3)\n"
              "make experimento   # gera resultados/experimento.csv e resultados/hifenizacao.csv\n"
-             "make pdfs          # regenera relatorio.pdf, testes.pdf e slides.pdf em docs/")
+             "make pdfs          # regenera docs/testes.pdf")
 
     # ------------------------------------------------------------------ 2
     d.secao("2. Testes de correção (`tests/teste_corretude.c`)")
     d.paragrafo("Cada teste usa `assert`; se algo falhar, o programa aborta com a linha do erro. A coluna **Tipo** distingue o que é **erro permitido pelo método** "
                 "(falso positivo, previsto pelo artigo) do que seria **defeito da implementação** (falso negativo, falha em entrada inválida, vazamento).")
     d.tabela(["ID", "O que verifica", "Tipo", "Critério de aceitação", "Resultado"], [
-        ["T1", "Entradas inválidas: 0 bits, 0 hashes, n=0, P=0, P=1, chave/filtro NULL, destruir(NULL)", "caso-limite / defeito", "criação devolve NULL; inserir/consultar devolvem false; sem queda", "passou"],
+        ["T1", "Entradas inválidas: 0 bits/hashes, n=0, P fora de (0,1), NaN, estouro SIZE_MAX, NULL", "caso-limite / defeito", "criação devolve NULL; funções auxiliares e consulta tratam NULL com segurança", "passou"],
         ["T2", "Filtro vazio (entrada vazia)", "caso-limite", "consulta rejeita lendo exatamente 1 bit; 0 bits ligados; φ'' = 1,0", "passou"],
         ["T3", "Chave vazia \"\"", "caso-limite", "pode ser inserida e é encontrada", "passou"],
-        ["T4", "Exemplo manual com 1 chave (64 bits, d=3)", "correção", "liga entre 1 e d bits, exatamente nos endereços da chave; n=1", "passou"],
+        ["T4", "Exemplo manual com 1 chave (64 bits, d=3)", "correção", "liga entre 1 e d bits, exatamente os bits dos seus endereços; n=1", "passou"],
         ["T5", "Elementos repetidos (100 inserções iguais)", "caso-limite", "quantidade de bits ligados não muda após a 1ª inserção", "passou"],
         ["T6", "Ausência de falsos negativos (10.000 chaves)", "defeito (invariante I2)", "todas as chaves inseridas são aceitas", "passou"],
         ["T7", "Busca sem sucesso (n=10.000, P''=1/16, 10⁵ consultas)", "erro permitido", "taxa de falsos positivos entre P''/2 e 2P''; medido: 0,0612", "passou"],
-        ["T8", "Capacidade excedida (32 bits, 500 chaves)", "caso-limite", "φ'' < 0,05; chave ausente é aceita (falso positivo); inseridas continuam aceitas", "passou"],
+        ["T8", "Capacidade excedida (32 bits/500 chaves + filtro mínimo 1 bit)", "caso-limite", "φ'' < 0,05 e falso positivo na saturação; 0 falsos negativos; d > N'' tratado", "passou"],
         ["T9", "Parâmetros ótimos do artigo (n=50.000, P''=1/16)", "correção", "d = 4 e 280.000 < N'' < 300.000; obtido N'' = 288.540", "passou"],
         ["T10", "φ'' medido × previsto (n=20.000, P''=1/16)", "correção", "φ'' ∈ (0,45; 0,55) e a menos de 0,02 de (1 − d/N'')ⁿ; medido 0,4977 × 0,5000", "passou"],
     ], [0.6, 3.2, 1.5, 3.7, 0.9], 7.4, ["centro", "esq", "esq", "esq", "centro"])
@@ -92,7 +219,7 @@ def gerar():
     ], [2.2, 7.8], 7.8)
 
     def tabela_dist(dist, titulo):
-        d.garantir(330)  # título sempre junto da tabela
+        d.garantir(330)
         d.subsecao(titulo)
         linhas = []
         for n in (10000, 100000, 1000000):
@@ -142,3 +269,8 @@ def gerar():
         "**Conclusão:** nenhum defeito encontrado — zero falsos negativos, entradas inválidas tratadas, nenhuma falha de memória — e os erros observados são exatamente os falsos positivos permitidos pelo método.",
     ], 8.6)
     d.fim()
+
+
+if __name__ == "__main__":
+    gerar()
+    print("testes.pdf gerado")
