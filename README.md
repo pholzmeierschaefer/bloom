@@ -86,9 +86,11 @@ gcc -Wall -Wextra -std=c11 -O2 -g -fsanitize=address,undefined -D_POSIX_C_SOURCE
 | $T''$ (bits lidos até rejeitar) | argumento `bits_lidos` de `filtro_consultar` |
 | Ponto ótimo ($\phi'' = 1/2$) | `filtro_criar_otimo` ($d = \lceil\log_2(1/P'')\rceil$, $N'' \approx 1{,}44\cdot n\cdot\log_2(1/P'')$) |
 
-## Simplificações e limitações conhecidas
-- **Hash duplo:** os `d` endereços são gerados a partir de dois hashes não criptográficos (**FNV-1a** e **DJB2** com mistura final) pela fórmula `(h1 + i·passo) mod N''` (com `passo >= 1`), em vez de `d` funções independentes; endereços de uma mesma chave podem coincidir e os hashes não resistem a entradas adversárias.
-- **Formato das chaves e limites:** chaves são strings C terminadas em `'\0'` (a chave vazia `""` é válida; ponteiro `NULL` é recusado). `filtro_criar_otimo` recusa `n == 0`, taxa fora de `(0, 1)` (incluindo `NaN`) ou dimensões que excedam `size_t` / memória disponível, retornando `NULL`.
+## Simplificações, diferenças em relação ao artigo e limitações conhecidas
+- **Hash duplo:** os `d` endereços são gerados a partir de dois hashes não criptográficos (**FNV-1a** e **DJB2** com mistura final) pela fórmula `(h1 + i·passo) mod N''` (com `passo >= 1`), em vez de `d` funções independentes; por isso os hashes não resistem a entradas adversárias.
+- **Colisões internas de endereços:** no artigo original os `d` endereços de uma mensagem são estritamente distintos; aqui, duas iterações podem apontar para o mesmo bit (especialmente se `d > N''`).
+- **Formato das chaves e limites:** chaves são strings C terminadas em `'\0'` (a chave vazia `""` é válida; ponteiro `NULL` é recusado), em vez de blocos binários de `b` bits. `filtro_criar` exige `total_bits >= 1` e `quantidade_hashes >= 1`; `filtro_criar_otimo` exige `n >= 1`, `0.0 < taxa_erro_permitida < 1.0` (recusando `NaN`/`±Inf`) e dimensões que caibam em `size_t` e na memória disponível.
+- **Dimensionamento ótimo fixo ($\phi'' = 1/2$):** `filtro_criar_otimo` escolhe automaticamente o ponto ótimo do artigo ($T'' \approx 2$), sem expor a escolha de um $T''$ arbitrário (Eq. 21); para dimensões livres, usa-se `filtro_criar`.
 - **Escopo do artigo:** o Método 1 do artigo não foi implementado (apenas comparado analiticamente). Não há operação de remoção de chaves nem redimensionamento dinâmico.
 - **Simulação da aplicação:** o "dicionário em disco" da hifenização (Seção 7 do artigo) é simulado somando as 50.000 exceções reais às palavras regulares aceitas por falso positivo.
 - **Medições de tempo:** os tempos em nanossegundos dependem da máquina, do compilador e da hierarquia de cache, não comprovando complexidade assintótica por si sós.

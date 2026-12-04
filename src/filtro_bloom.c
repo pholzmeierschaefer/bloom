@@ -2,6 +2,9 @@
  * ============================================================================
  * MÓDULO DE IMPLEMENTAÇÃO: FILTRO DE BLOOM (src/filtro_bloom.c)
  * ============================================================================
+ * Integrantes: Giovanni Timonez, Pedro Henrique Holzmeier Schaefer,
+ *              Rafael Knebel, Verônica Martini, Vitor Lago
+ * Disciplina:  Estruturas de Dados II (GEX1210) - UFFS Campus Chapecó
  *
  * O que este módulo faz:
  *   Implementa todas as operações internas e públicas declaradas em

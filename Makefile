@@ -1,3 +1,6 @@
+# Integrantes: Giovanni Timonez, Pedro Henrique Holzmeier Schaefer, Rafael Knebel, Verônica Martini, Vitor Lago
+# Disciplina:  Estruturas de Dados II (GEX1210) - UFFS Campus Chapecó
+
 CC = gcc
 CFLAGS = -Wall -Wextra -std=c11 -O2 -D_POSIX_C_SOURCE=200809L -Iinclude
 LIBS = -lm

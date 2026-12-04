@@ -2,6 +2,9 @@
  * ============================================================================
  * MÓDULO DE TESTES DE CORREÇÃO: tests/teste_corretude.c
  * ============================================================================
+ * Integrantes: Giovanni Timonez, Pedro Henrique Holzmeier Schaefer,
+ *              Rafael Knebel, Verônica Martini, Vitor Lago
+ * Disciplina:  Estruturas de Dados II (GEX1210) - UFFS Campus Chapecó
  *
  * O que este módulo faz:
  *   Executa 10 testes automatizados usando a macro assert() para provar que a
@@ -227,10 +230,14 @@ static void testar_saturacao_capacidade(void) {
 
     filtro_destruir(filtro);
 
-    /* Verifica também filtro minúsculo com d > N'': phi teórico é limitado a 0.0 */
-    FiltroBloom *filtro_minimo = filtro_criar(4, 10);
+    /* Verifica também filtro mínimo de 1 bit com d > N'': phi teórico é limitado a 0.0 */
+    FiltroBloom *filtro_minimo = filtro_criar(1, 3);
     assert(filtro_minimo != NULL);
+    assert(!filtro_consultar(filtro_minimo, "unico", NULL));
     assert(filtro_inserir(filtro_minimo, "unico"));
+    assert(filtro_consultar(filtro_minimo, "unico", NULL));
+    assert(filtro_contar_uns(filtro_minimo) == 1);
+    assert(filtro_phi_empirico(filtro_minimo) == 0.0);
     assert(filtro_phi_teorico(filtro_minimo) == 0.0);
     assert(filtro_erro_teorico(filtro_minimo) == 1.0);
     filtro_destruir(filtro_minimo);

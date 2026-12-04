@@ -2,6 +2,9 @@
  * ============================================================================
  * MÓDULO DE EXPERIMENTO CIENTÍFICO: tests/experimento.c
  * ============================================================================
+ * Integrantes: Giovanni Timonez, Pedro Henrique Holzmeier Schaefer,
+ *              Rafael Knebel, Verônica Martini, Vitor Lago
+ * Disciplina:  Estruturas de Dados II (GEX1210) - UFFS Campus Chapecó
  *
  * O que este módulo faz:
  *   Executa o experimento empírico exigido pelo trabalho para verificar se as

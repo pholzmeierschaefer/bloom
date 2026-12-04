@@ -2,6 +2,9 @@
  * ============================================================================
  * MÓDULO DE EXEMPLO DIDÁTICO: tests/exemplo.c
  * ============================================================================
+ * Integrantes: Giovanni Timonez, Pedro Henrique Holzmeier Schaefer,
+ *              Rafael Knebel, Verônica Martini, Vitor Lago
+ * Disciplina:  Estruturas de Dados II (GEX1210) - UFFS Campus Chapecó
  *
  * O que este módulo faz:
  *   Cria um Filtro de Bloom bem pequeno (apenas 24 bits e 3 funções hash) para

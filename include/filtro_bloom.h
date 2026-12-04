@@ -9,6 +9,9 @@
  * ============================================================================
  * MÓDULO DE INTERFACE: FILTRO DE BLOOM (include/filtro_bloom.h)
  * ============================================================================
+ * Integrantes: Giovanni Timonez, Pedro Henrique Holzmeier Schaefer,
+ *              Rafael Knebel, Verônica Martini, Vitor Lago
+ * Disciplina:  Estruturas de Dados II (GEX1210) - UFFS Campus Chapecó
  *
  * O que é este módulo:
  *   Declara a estrutura de dados e todas as operações públicas do Filtro de
@@ -26,6 +29,20 @@
  *       bits da chave valer 0, ela com certeza NUNCA foi inserida (retorna
  *       false). Se todos valerem 1, ela provavelmente foi inserida, mas pode
  *       ser um falso positivo causado por colisões com outras chaves.
+ *
+ * Simplificações, limites das entradas e diferenças em relação ao artigo:
+ *   - Hash duplo: os d endereços são gerados combinando FNV-1a e DJB2
+ *     ((h1 + i * passo) mod N'', com passo >= 1), não por d hashes independentes.
+ *   - Endereços de uma chave: no artigo os d endereços são estritamente
+ *     distintos; aqui, colisões internas são possíveis (ex.: se d > N'').
+ *   - Formato da chave: strings C terminadas em '\0' ("" é válida; NULL é
+ *     recusado) em vez de blocos binários de b bits.
+ *   - Dimensionamento: filtro_criar_otimo fixa o ponto ótimo phi'' = 1/2
+ *     (T'' = 2 assintótico) em vez de permitir T'' arbitrário da Eq. (21);
+ *     para outros parâmetros, usa-se filtro_criar(total_bits, quantidade_hashes).
+ *   - Limites válidos: total_bits >= 1, quantidade_hashes >= 1,
+ *     quantidade_elementos >= 1 e 0.0 < taxa_erro_permitida < 1.0 (sem NaN),
+ *     respeitando o limite de size_t e a memória disponível.
  * ============================================================================
  */
 typedef struct {
