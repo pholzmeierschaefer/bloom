@@ -65,7 +65,7 @@ gcc -Wall -Wextra -std=c11 -O2 -g -fsanitize=address,undefined -D_POSIX_C_SOURCE
 | `src/filtro_bloom.c` | implementação do núcleo em C (documentada por módulos e funções) |
 | `tests/teste_corretude.c` | 10 testes automatizados (entradas inválidas, filtro vazio, repetidos, zero falsos negativos, saturação, fórmulas) |
 | `tests/exemplo.c` | exemplo didático passo a passo (`N'' = 24`, `d = 3`) usado nos slides |
-| `tests/experimento.c` | avaliação experimental ($\phi''$, $P''$, $T''$, espaço e tempo) e simulação da hifenização |
+| `tests/experimento.c` | avaliação experimental (φ'', P'', T'', espaço e tempo) e simulação da hifenização |
 | `resultados/` | CSVs do experimento (`experimento.csv`, `hifenizacao.csv`) e saídas registradas dos testes |
 | `docs/relatorio.pdf` | relatório técnico (3 páginas de conteúdo + 1 página de referências) |
 | `docs/testes.pdf` | relatório detalhado de testes, verificação de memória e tabelas completas |
@@ -76,21 +76,21 @@ gcc -Wall -Wextra -std=c11 -O2 -g -fsanitize=address,undefined -D_POSIX_C_SOURCE
 | Artigo (Bloom, 1970) | Código em C |
 |---|---|
 | Criação e liberação da área de hash | `filtro_criar`, `filtro_destruir` |
-| Inserção (ligar $d$ bits) | `filtro_inserir` |
+| Inserção (ligar `d` bits) | `filtro_inserir` |
 | Consulta (parar no primeiro bit 0) | `filtro_consultar` |
-| $N''$ (total de bits) | `total_bits` |
-| $d$ (endereços por mensagem) | `quantidade_hashes` |
-| $n$ (mensagens inseridas) | `quantidade_inseridos` |
-| $\phi'' = (1 - d/N'')^n$ | `filtro_phi_empirico` (medido) e `filtro_phi_teorico` (fórmula) |
-| $P'' = (1 - \phi'')^d$ | `filtro_erro_teorico` |
-| $T''$ (bits lidos até rejeitar) | argumento `bits_lidos` de `filtro_consultar` |
-| Ponto ótimo ($\phi'' = 1/2$) | `filtro_criar_otimo` ($d = \lceil\log_2(1/P'')\rceil$, $N'' \approx 1{,}44\cdot n\cdot\log_2(1/P'')$) |
+| N'' (total de bits) | `total_bits` |
+| d (endereços por mensagem) | `quantidade_hashes` |
+| n (mensagens inseridas) | `quantidade_inseridos` |
+| φ'' = (1 − d/N'')ⁿ | `filtro_phi_empirico` (medido) e `filtro_phi_teorico` (fórmula) |
+| P'' = (1 − φ'')^d | `filtro_erro_teorico` |
+| T'' (bits lidos até rejeitar) | argumento `bits_lidos` de `filtro_consultar` |
+| Ponto ótimo (φ'' = 1/2) | `filtro_criar_otimo` (`d = ⌈log₂(1/P'')⌉`, `N'' ≈ 1,44 · n · log₂(1/P'')`) |
 
 ## Simplificações, diferenças em relação ao artigo e limitações conhecidas
 - **Hash duplo:** os `d` endereços são gerados a partir de dois hashes não criptográficos (**FNV-1a** e **DJB2** com mistura final) pela fórmula `(h1 + i·passo) mod N''` (com `passo >= 1`), em vez de `d` funções independentes; por isso os hashes não resistem a entradas adversárias.
 - **Colisões internas de endereços:** no artigo original os `d` endereços de uma mensagem são estritamente distintos; aqui, duas iterações podem apontar para o mesmo bit (especialmente se `d > N''`).
 - **Formato das chaves e limites:** chaves são strings C terminadas em `'\0'` (a chave vazia `""` é válida; ponteiro `NULL` é recusado), em vez de blocos binários de `b` bits. `filtro_criar` exige `total_bits >= 1` e `quantidade_hashes >= 1`; `filtro_criar_otimo` exige `n >= 1`, `0.0 < taxa_erro_permitida < 1.0` (recusando `NaN`/`±Inf`) e dimensões que caibam em `size_t` e na memória disponível.
-- **Dimensionamento ótimo fixo ($\phi'' = 1/2$):** `filtro_criar_otimo` escolhe automaticamente o ponto ótimo do artigo ($T'' \approx 2$), sem expor a escolha de um $T''$ arbitrário (Eq. 21); para dimensões livres, usa-se `filtro_criar`.
+- **Dimensionamento ótimo fixo (φ'' = 1/2):** `filtro_criar_otimo` escolhe automaticamente o ponto ótimo do artigo (`T'' ≈ 2`), sem expor a escolha de um `T''` arbitrário (Eq. 21); para dimensões livres, usa-se `filtro_criar`.
 - **Escopo do artigo:** o Método 1 do artigo não foi implementado (apenas comparado analiticamente). Não há operação de remoção de chaves nem redimensionamento dinâmico.
 - **Simulação da aplicação:** o "dicionário em disco" da hifenização (Seção 7 do artigo) é simulado somando as 50.000 exceções reais às palavras regulares aceitas por falso positivo.
 - **Medições de tempo:** os tempos em nanossegundos dependem da máquina, do compilador e da hierarquia de cache, não comprovando complexidade assintótica por si sós.
